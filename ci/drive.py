@@ -137,12 +137,31 @@ def scroll_to(text, tries=8):
 def pdf_export(label, step):
     scroll_to(label)
     tap(label, step=step)
-    nodes, hits = wait_for("Save", True, 20)
+    hits, seen = [], []
+    end = time.time() + 25
+    while time.time() < end and not hits:
+        adb("shell", "uiautomator", "dump", "/sdcard/u2.xml")
+        x = adb("shell", "cat", "/sdcard/u2.xml")
+        i = x.find("<?xml")
+        if i >= 0:
+            try:
+                for n in ET.fromstring(x[i:]).iter("node"):
+                    t = n.get("text", "")
+                    if t:
+                        seen.append(t)
+                    mm = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", n.get("bounds", ""))
+                    if mm and t.strip().lower() == "save" and n.get("package") != PKG:
+                        l, tt, r, b = map(int, mm.groups())
+                        hits.append({"x": (l + r) // 2, "y": (tt + b) // 2})
+            except ET.ParseError:
+                pass
+        if not hits:
+            time.sleep(1.5)
     if not hits:
-        fail(f"[{step}] the system save dialog did not appear. Screen had: {texts(nodes)[:25]}")
+        fail(f"[{step}] the system save dialog did not appear. Screen had: {seen[:25]}")
     shot("savedialog")
     tap_xy(hits[-1])
-    time.sleep(3)
+    time.sleep(4)
     crash_check(step)
     nodes, hits = wait_for("تصدير PDF", True, 15)
     if not hits:
