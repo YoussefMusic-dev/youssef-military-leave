@@ -9,6 +9,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /** تفاصيل قسم: الأفراد، المجموعات، الدوران، والتحذيرات. */
@@ -252,46 +253,99 @@ class ScrDeptDetail implements Screen {
         Ui.formDialog(a, g == null ? "مجموعة جديدة" : "تعديل المجموعة", body, "حفظ", () -> {
             String n = name.getText().toString().trim();
             if (n.isEmpty()) { Ui.toast(a, "اكتب اسم المجموعة"); return false; }
-            String an = anchor[0] == Long.MIN_VALUE ? null : DateU.iso(anchor[0]);
-            if (g == null) db.insertGroup(d.id, n, an);
-            else {
-                Db.Grp t = db.group(g.id);
-                t.name = n;
-                t.anchor = an;
-                db.updateGroup(t);
+            final String an = anchor[0] == Long.MIN_VALUE ? null : DateU.iso(anchor[0]);
+            final String warn = conflictText(d, g, n, an);
+            if (warn != null) {
+                new AlertDialog.Builder(a)
+                        .setTitle("تحذير قبل الحفظ")
+                        .setMessage(warn + "\n\nهل تريد الحفظ على أي حال؟")
+                        .setPositiveButton("حفظ رغم التحذير", (x, y) -> {
+                            saveGroup(d, g, n, an);
+                            a.reload();
+                            Ui.toast(a, "تم الحفظ مع التحذير");
+                        })
+                        .setNegativeButton("إلغاء", null)
+                        .show();
+                return false;
             }
-            checkOverlap(d);
+            saveGroup(d, g, n, an);
             a.reload();
             Ui.toast(a, "تم الحفظ");
             return true;
         }).show();
     }
 
-    private String nextGroupName(int count) {
-        String[] names = {"أ", "ب", "ج", "د", "هـ", "و", "ز", "ح"};
-        if (count < names.length) return names[count];
-        return "مجموعة " + (count + 1);
+    private void saveGroup(Db.Dept d, Db.Grp g, String n, String an) {
+        if (g == null) db.insertGroup(d.id, n, an);
+        else {
+            Db.Grp t = db.group(g.id);
+            t.name = n;
+            t.anchor = an;
+            db.updateGroup(t);
+        }
     }
 
-    /** تحذير عند تداخل إجازات المجموعات بعد تعديل يدوي. */
-    private void checkOverlap(Db.Dept d) {
+    /** فحص التداخل ونقص الأفراد قبل الحفظ. يعود نص التحذير أو null. */
+    private String conflictText(Db.Dept d, Db.Grp editing, String newName, String newAnchor) {
         List<Db.Grp> gs = db.groups(d.id);
-        if (gs.size() < 2) return;
+        List<String> names = new ArrayList<>();
+        List<Long> anchors = new ArrayList<>();
+        for (Db.Grp g : gs) {
+            boolean edit = editing != null && g.id == editing.id;
+            names.add(edit ? newName : g.name);
+            String an = edit ? newAnchor : g.anchor;
+            anchors.add(DateU.valid(an) ? DateU.parse(an) : Sched.anchorOf(db, d, g));
+        }
+        if (editing == null) {
+            names.add(newName);
+            anchors.add(DateU.valid(newAnchor) ? DateU.parse(newAnchor) : Sched.anchorOf(db, d, null));
+        }
+        int n = names.size();
+        if (n < 2) return null;
         long today = DateU.today();
-        for (int i = 0; i < gs.size(); i++) {
-            Window wi = Rotation.windowFor(Sched.anchorOf(db, d, gs.get(i)), d.leaveDays, d.dutyDays, gs.size(), i, today);
-            for (int j = i + 1; j < gs.size(); j++) {
-                Window wj = Rotation.windowFor(Sched.anchorOf(db, d, gs.get(j)), d.leaveDays, d.dutyDays, gs.size(), j, today);
-                if (wi.start <= wj.end() && wj.start <= wi.end()) {
-                    new AlertDialog.Builder(a).setTitle("تحذير: تداخل إجازات")
-                            .setMessage("إجازة " + gs.get(i).name + " (" + DateU.fmt(wi.start) + " ← " + DateU.fmt(wi.end())
-                                    + ") تتداخل مع إجازة " + gs.get(j).name + " (" + DateU.fmt(wj.start) + " ← " + DateU.fmt(wj.end())
-                                    + "). قد يقل عدد الأفراد داخل الوحدة. تم الحفظ كما هو، ويمكنك تعديل التواريخ.")
-                            .setPositiveButton("حسناً", null).show();
-                    return;
+        for (int i = 0; i < n; i++) {
+            for (int j = i + 1; j < n; j++) {
+                for (int off = 0; off < 3; off++) {
+                    Window wi = Rotation.windowAt(anchors.get(i), d.leaveDays, d.dutyDays, n, i, today, off);
+                    Window wj = Rotation.windowAt(anchors.get(j), d.leaveDays, d.dutyDays, n, j, today, off);
+                    if (wi.start <= wj.end() && wj.start <= wi.end()) {
+                        return "إجازة " + names.get(i) + " (" + DateU.fmt(wi.start) + " ← " + DateU.fmt(wi.end())
+                                + ") تتداخل مع إجازة " + names.get(j) + " (" + DateU.fmt(wj.start) + " ← " + DateU.fmt(wj.end())
+                                + ")، وقد يقل عدد الأفراد داخل الوحدة.";
+                    }
                 }
             }
         }
+        if (d.insideTarget > 0) {
+            int total = db.soldierCountInDept(d.id);
+            int worst = 0;
+            for (int day = 0; day < 60; day++) {
+                long t = today + day;
+                java.util.Set<Long> onLeave = new java.util.HashSet<>();
+                for (int i = 0; i < n; i++) {
+                    Window w = Rotation.windowFor(anchors.get(i), d.leaveDays, d.dutyDays, n, i, t);
+                    if (t >= w.start && t <= w.end()) onLeave.add((long) i);
+                }
+                int lv = 0;
+                for (Db.Soldier s : db.soldiersOf(d.id)) {
+                    int idx = -1;
+                    for (int i = 0; i < gs.size(); i++) if (gs.get(i).id == s.grpId) idx = i;
+                    if (idx >= 0 && onLeave.contains((long) idx)) lv++;
+                }
+                if (lv > worst) worst = lv;
+            }
+            if (total - worst < d.insideTarget) {
+                return "بهذا الجدول سينخفض عدد الموجودين داخل الوحدة إلى " + (total - worst)
+                        + " والمطلوب " + d.insideTarget + ".";
+            }
+        }
+        return null;
+    }
+
+    private String nextGroupName(int count) {
+        String[] names = {"أ", "ب", "ج", "د", "هـ", "و", "ز", "ح"};
+        if (count >= 0 && count < names.length) return names[count];
+        return "مجموعة " + (count + 1);
     }
 
     private void moveGroup(Db.Dept d, Db.Grp g, int delta) {

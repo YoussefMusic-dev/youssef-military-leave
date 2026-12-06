@@ -153,7 +153,7 @@ class SoldierForm {
             manualStart[0] = Long.MIN_VALUE;
             startBtn.setText("تاريخ بدء إجازة يدوي: غير محدد");
         });
-        body.addView(Ui.label(a, "يُستخدم فقط عند عدم وجود مجموعة تبديل"));
+        body.addView(Ui.label(a, "تعديل فردي: يغيّر جدول هذا الفرد فقط ولا يمس مجموعته. اتركه فارغاً ليتبع المجموعة."));
         body.addView(startBtn);
         body.addView(clearStart);
 

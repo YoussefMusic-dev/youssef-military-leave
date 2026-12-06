@@ -139,6 +139,7 @@ class Export {
                 .setTitle("استعادة نسخة احتياطية")
                 .setMessage("سيتم استبدال كل البيانات الحالية ببيانات الملف المختار. لا يمكن الرجوع بعد الاستعادة. هل تريد المتابعة؟")
                 .setPositiveButton("استعادة", (x, y) -> doRestore(a, uri))
+                .setNeutralButton("نسخة احتياطية أولاً", (x, y) -> backup(a))
                 .setNegativeButton("إلغاء", null)
                 .show();
     }

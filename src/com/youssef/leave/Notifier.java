@@ -10,9 +10,11 @@ import android.os.Build;
 
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
-/** تذكيرات محلية تعمل بدون إنترنت. */
+/** تذكيرات محلية تعمل بدون إنترنت، مجمّعة حسب القسم والتاريخ. */
 class Notifier {
     static final String CH = "reminders";
 
@@ -60,6 +62,15 @@ class Notifier {
         return out;
     }
 
+    private static List<Db.Soldier> bucket(Map<String, List<Db.Soldier>> m, String k) {
+        List<Db.Soldier> l = m.get(k);
+        if (l == null) {
+            l = new ArrayList<>();
+            m.put(k, l);
+        }
+        return l;
+    }
+
     /** فحص التذكيرات وإظهار الإشعارات المستحقة اليوم فقط. */
     static void check(Context c) {
         Db db = Db.get(c);
@@ -69,6 +80,10 @@ class Notifier {
         List<Integer> retDays = days(db.get("notif_return", "1,0"));
         db.notifPurgeOld();
 
+        Map<String, List<Db.Soldier>> buckets = new LinkedHashMap<>();
+        Map<String, String> deptName = new LinkedHashMap<>();
+        Map<String, Integer> departTime = new LinkedHashMap<>();
+
         for (Db.Soldier s : db.soldiers()) {
             Db.Dept d = db.dept(s.deptId);
             if (d == null) continue;
@@ -77,27 +92,56 @@ class Notifier {
 
             for (int k : depDays) {
                 if (w.start != today + k) continue;
-                String key = "d" + s.id + "-" + k + "-" + today;
-                if (db.notifSeen(key)) continue;
-                String when = k == 0 ? "اليوم" : k == 1 ? "غداً" : "بعد " + k + " أيام";
-                String text = s.name + " (" + d.name + ") يخرج " + when
-                        + " — الخروج " + DateU.timeAr(Sched.departMinutes(db, s))
-                        + " يوم " + DateU.fmt(w.start);
-                post(c, "خروج إجازة", text, (int) (s.id * 10 + 1));
-                db.notifMark(key);
+                String key = "d|" + d.id + "|" + w.start + "|" + k;
+                bucket(buckets, key).add(s);
+                deptName.put(key, d.name);
+                int t = Sched.departMinutes(db, s);
+                Integer prev = departTime.get(key);
+                departTime.put(key, prev == null ? t : Math.min(prev, t));
             }
 
             long ret = Sched.effRet(s, w);
             for (int k : retDays) {
                 if (ret != today + k) continue;
-                String key = "r" + s.id + "-" + k + "-" + today;
-                if (db.notifSeen(key)) continue;
-                String when = k == 0 ? "اليوم" : k == 1 ? "غداً" : "بعد " + k + " أيام";
-                String text = s.name + " (" + d.name + ") يعود " + when + " — " + DateU.fmt(ret)
-                        + (s.extra > 0 ? " (بعد منحة " + s.extra + " يوم)" : "");
-                post(c, "عودة من الإجازة", text, (int) (s.id * 10 + 2));
-                db.notifMark(key);
+                String key = "r|" + d.id + "|" + ret + "|" + k;
+                bucket(buckets, key).add(s);
+                deptName.put(key, d.name);
             }
+        }
+
+        for (Map.Entry<String, List<Db.Soldier>> e : buckets.entrySet()) {
+            String key = e.getKey();
+            if (db.notifSeen(key)) continue;
+            List<Db.Soldier> list = e.getValue();
+            boolean dep = key.startsWith("d");
+            int k = 0;
+            try {
+                k = Integer.parseInt(key.substring(key.lastIndexOf('|') + 1));
+            } catch (Exception ignored) { }
+            String when = k == 0 ? "اليوم" : k == 1 ? "غداً" : "بعد " + k + " أيام";
+            String dn = deptName.get(key);
+            String title, text;
+            if (dep) {
+                title = "خروج إجازة";
+                String time = DateU.timeAr(departTime.containsKey(key) ? departTime.get(key) : 600);
+                if (list.size() == 1) {
+                    text = list.get(0).name + " (" + dn + ") يخرج " + when + " — الخروج " + time;
+                } else {
+                    StringBuilder names = new StringBuilder();
+                    for (int i = 0; i < list.size() && i < 4; i++) {
+                        if (i > 0) names.append("، ");
+                        names.append(list.get(i).name);
+                    }
+                    text = dn + ": " + list.size() + " فرداً يخرجون " + when + " — الخروج " + time
+                            + " (" + names + (list.size() > 4 ? "…" : "") + ")";
+                }
+            } else {
+                title = "عودة من الإجازة";
+                if (list.size() == 1) text = list.get(0).name + " (" + dn + ") يعود " + when;
+                else text = dn + ": " + list.size() + " فرداً يعودون " + when;
+            }
+            post(c, title, text, key.hashCode());
+            db.notifMark(key);
         }
     }
 

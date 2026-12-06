@@ -9,7 +9,7 @@ import java.util.Set;
 
 /** تجميع أحداث الخروج والعودة والدوران لعرضها في اللوحة والتقويم والكشوف. */
 class Events {
-    static final int DEP = 0, RET = 1, ROT = 2;
+    static final int DEP = 0, RET = 1, ROT_PERM = 2, ROT_EXT = 3;
 
     static class Ev {
         long date;
@@ -31,7 +31,7 @@ class Events {
 
     static boolean rotates(Db db, Db.Soldier s) {
         Db.Dept d = db.dept(s.deptId);
-        return (d != null && "permission".equals(d.kind)) || s.grpId > 0;
+        return (d != null && "permission".equals(d.kind)) || s.grpId > 0 || DateU.valid(s.leaveStart);
     }
 
     /** أقرب خروج قادم للفرد (أو Long.MIN_VALUE إن كان بلا جدول). */
@@ -86,7 +86,7 @@ class Events {
             for (int off = -1; off <= 3; off++) {
                 Window w = Rotation.windowAt(anchor, Sched.permLeave(db), Sched.permDuty(db), Math.max(1, ps.size()), idx, from, off);
                 if (w.start >= from && w.start <= to)
-                    out.add(new Ev(w.start, ROT, d.name, "الأذونات", "بدء إجازة", 0));
+                    out.add(new Ev(w.start, ROT_PERM, d.name, "الأذونات", "بدء إجازة", 0));
             }
         }
         for (Db.Dept d : db.depts("external")) {
@@ -97,7 +97,7 @@ class Events {
                 for (int off = -1; off <= 3; off++) {
                     Window w = Rotation.windowAt(anchor, d.leaveDays, d.dutyDays, Math.max(1, gs.size()), i, from, off);
                     if (w.start >= from && w.start <= to)
-                        out.add(new Ev(w.start, ROT, g.name, d.name, "بدء إجازة مجموعة", 0));
+                        out.add(new Ev(w.start, ROT_EXT, g.name, d.name, "بدء إجازة مجموعة", 0));
                 }
             }
         }
@@ -119,12 +119,14 @@ class Events {
     static int color(int type) {
         if (type == DEP) return Ui.RED;
         if (type == RET) return Ui.GREEN;
+        if (type == ROT_PERM) return Ui.PURPLE;
         return Ui.BLUE;
     }
 
     static String typeLabel(int type) {
         if (type == DEP) return "خروج";
         if (type == RET) return "عودة";
-        return "دوران";
+        if (type == ROT_PERM) return "أذونات";
+        return "خوارج";
     }
 }

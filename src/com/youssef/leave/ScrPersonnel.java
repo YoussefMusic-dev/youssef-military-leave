@@ -18,6 +18,7 @@ class ScrPersonnel implements Screen {
     private String query = "";
     private long deptF = -1;
     private int statusF = 0;
+    private int sortBy = 0;
     private LinearLayout listBox;
 
     ScrPersonnel(MainActivity a) {
@@ -85,6 +86,17 @@ class ScrPersonnel implements Screen {
         filters.addView(sp);
         filters.addView(Ui.label(a, "الحالة"));
         filters.addView(st);
+        final Spinner so = Ui.spinner(a, new String[]{"الأقدمية", "الاسم", "القسم", "الحالة"}, sortBy);
+        so.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(android.widget.AdapterView<?> p, View v, int pos, long id) {
+                sortBy = pos;
+                render();
+            }
+
+            public void onNothingSelected(android.widget.AdapterView<?> p) { }
+        });
+        filters.addView(Ui.label(a, "الترتيب"));
+        filters.addView(so);
         root.addView(filters);
 
         listBox = Ui.col(a);
@@ -103,13 +115,33 @@ class ScrPersonnel implements Screen {
         listBox.removeAllViews();
         long today = DateU.today();
         List<Db.Soldier> all = db.soldiers();
-        int shown = 0;
+        List<Db.Soldier> pick = new java.util.ArrayList<>();
         for (Db.Soldier s : all) {
             if (deptF > 0 && s.deptId != deptF) continue;
             if (!query.isEmpty() && !s.name.contains(query) && !s.gov.contains(query)) continue;
             boolean on = Sched.onLeave(db, s, today);
             if (statusF == 1 && on) continue;
             if (statusF == 2 && !on) continue;
+            pick.add(s);
+        }
+        java.util.Collections.sort(pick, (x, y) -> {
+            if (sortBy == 1) return x.name.compareTo(y.name);
+            if (sortBy == 3) {
+                boolean ox = Sched.onLeave(db, x, today), oy = Sched.onLeave(db, y, today);
+                if (ox != oy) return ox ? 1 : -1;
+                return x.name.compareTo(y.name);
+            }
+            if (sortBy == 2) {
+                Db.Dept dx = db.dept(x.deptId), dy = db.dept(y.deptId);
+                String nx = dx == null ? "" : dx.name, ny = dy == null ? "" : dy.name;
+                int c = nx.compareTo(ny);
+                if (c != 0) return c;
+            }
+            return Integer.compare(x.seniority, y.seniority);
+        });
+        int shown = 0;
+        for (Db.Soldier s : pick) {
+            boolean on = Sched.onLeave(db, s, today);
             Db.Dept d = db.dept(s.deptId);
             Window w = Sched.win(db, s, today);
             LinearLayout card = Ui.card(a);
@@ -129,7 +161,7 @@ class ScrPersonnel implements Screen {
             } else {
                 card.addView(Ui.tv(a, "بدون جدول إجازة", 12, Ui.MUTED, false));
             }
-            if (s.extra > 0) card.addView(Ui.tv(a, "أيام منحة: " + s.extra, 12, Ui.AMBER, true));
+            if (s.extra > 0) card.addView(Ui.tv(a, "أيام منحة: " + s.extra + " (العودة الأصلية " + DateU.fmt(Sched.win(db, s, today) == null ? today : Sched.win(db, s, today).ret()) + ")", 12, Ui.AMBER, true));
             final long sid = s.id;
             final long did = s.deptId;
             card.setOnClickListener(v -> SoldierForm.open(a, db, sid, did, a::reload));

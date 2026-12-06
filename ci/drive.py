@@ -156,6 +156,11 @@ more("تصاريح الإجازات"); check("5 تصاريح الإجازات", 
 for b in ["هذا الأسبوع", "اليوم"]:
     tap(b, step="permits " + b); check("5 permits: " + b)
 more("إدارة الأفراد"); check("6 إدارة الأفراد", "الأفراد")
+cur = "الأقدمية"
+for opt in ["الاسم", "القسم", "الحالة", "الأقدمية"]:
+    tap(cur, which="first", step="open sort list from " + cur)
+    tap(opt, which="last", step="sort by " + opt); check("6a personnel sorted by " + opt, "TestSoldier")
+    cur = opt
 tap("TestSoldier", exact=False, step="personnel soldier"); check("6b soldier record from personnel list", "تعديل الفرد")
 dismiss(); check("6c closed")
 more("التقارير"); check("7 التقارير", "تقارير")

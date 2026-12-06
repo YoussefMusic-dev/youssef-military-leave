@@ -58,6 +58,14 @@ class ScrPermits implements Screen {
             r.ret = Sched.effRet(s, w);
             out.add(r);
         }
+        java.util.Collections.sort(out, new java.util.Comparator<Row>() {
+            public int compare(Row a, Row b) {
+                if (a.start != b.start) return Long.compare(a.start, b.start);
+                int c = a.d.name.compareTo(b.d.name);
+                if (c != 0) return c;
+                return a.s.name.compareTo(b.s.name);
+            }
+        });
         return out;
     }
 

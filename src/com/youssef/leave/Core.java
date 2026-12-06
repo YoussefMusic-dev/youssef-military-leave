@@ -154,39 +154,51 @@ class Rotation {
 
 /** حسابات الحالة والتواريخ لكل فرد اعتماداً على قاعدة البيانات. */
 class Sched {
+    static long permAnchor(Db db) {
+        long a = DateU.parse(db.get("perm_anchor", ""));
+        return a == Long.MIN_VALUE ? DateU.today() : a;
+    }
+
     static long anchorOf(Db db, Db.Dept d, Db.Grp g) {
         if (g != null && DateU.valid(g.anchor)) return DateU.parse(g.anchor);
         if (d != null && DateU.valid(d.anchor)) return DateU.parse(d.anchor);
-        long s = DateU.parse(db.get("perm_anchor", ""));
-        return s != Long.MIN_VALUE ? s : DateU.today();
+        return permAnchor(db);
     }
 
-    static int permLeave(Db db) { return db.getInt("perm_leave", 10); }
+    /**
+     * مرساة الفرد: تاريخ يدوي للفرد إن وُجد (تعديل فردي لا يمس المجموعة)،
+     * وإلا مرساة المجموعة أو الإذن.
+     */
+    static long anchorFor(Db db, Db.Soldier s, Db.Dept d, Db.Grp g) {
+        if (DateU.valid(s.leaveStart)) return DateU.parse(s.leaveStart);
+        if (d != null && "permission".equals(d.kind)) return permAnchor(db);
+        return anchorOf(db, d, g);
+    }
 
-    static int permDuty(Db db) { return db.getInt("perm_duty", 20); }
+    static int permLeave(Db db) { return Math.max(1, db.getInt("perm_leave", 10)); }
 
-    /** نافذة الفرد: مجموعة تبديل، أو تواريخ يدوية، أو لا شيء (داخل الوحدة دائماً). */
+    static int permDuty(Db db) { return Math.max(0, db.getInt("perm_duty", 20)); }
+
+    /** نافذة الفرد: مجموعة تبديل، أو إذن، أو تاريخ يدوي، أو لا شيء (داخل الوحدة دائماً). */
     static Window win(Db db, Db.Soldier s, long day) {
         Db.Dept d = db.dept(s.deptId);
         if (d == null) return null;
         if ("permission".equals(d.kind)) {
             List<Db.Dept> ps = db.depts("permission");
-            int idx = 0, n = ps.size();
-            for (int i = 0; i < n; i++) if (ps.get(i).id == d.id) idx = i;
-            long anchor = DateU.parse(db.get("perm_anchor", ""));
-            if (anchor == Long.MIN_VALUE) anchor = DateU.today();
-            return Rotation.windowFor(anchor, permLeave(db), permDuty(db), Math.max(1, n), idx, day);
+            int idx = 0, n = Math.max(1, ps.size());
+            for (int i = 0; i < ps.size(); i++) if (ps.get(i).id == d.id) idx = i;
+            return Rotation.windowFor(anchorFor(db, s, d, null), permLeave(db), permDuty(db), n, idx, day);
         }
         if (s.grpId > 0) {
             Db.Grp g = db.group(s.grpId);
             if (g == null) return null;
             List<Db.Grp> gs = db.groups(d.id);
-            int idx = 0, n = gs.size();
-            for (int i = 0; i < n; i++) if (gs.get(i).id == g.id) idx = i;
-            return Rotation.windowFor(anchorOf(db, d, g), d.leaveDays, d.dutyDays, Math.max(1, n), idx, day);
+            int idx = 0, n = Math.max(1, gs.size());
+            for (int i = 0; i < gs.size(); i++) if (gs.get(i).id == g.id) idx = i;
+            return Rotation.windowFor(anchorFor(db, s, d, g), d.leaveDays, d.dutyDays, n, idx, day);
         }
         if (DateU.valid(s.leaveStart)) {
-            return new Window(DateU.parse(s.leaveStart), Math.max(1, d.leaveDays));
+            return Rotation.windowFor(DateU.parse(s.leaveStart), Math.max(1, d.leaveDays), d.dutyDays, 1, 0, day);
         }
         return null;
     }
@@ -196,27 +208,28 @@ class Sched {
         if (d == null) return null;
         if ("permission".equals(d.kind)) {
             List<Db.Dept> ps = db.depts("permission");
-            int idx = 0, n = ps.size();
-            for (int i = 0; i < n; i++) if (ps.get(i).id == d.id) idx = i;
-            long anchor = DateU.parse(db.get("perm_anchor", ""));
-            if (anchor == Long.MIN_VALUE) anchor = DateU.today();
-            return Rotation.windowAt(anchor, permLeave(db), permDuty(db), Math.max(1, n), idx, day, offset);
+            int idx = 0, n = Math.max(1, ps.size());
+            for (int i = 0; i < ps.size(); i++) if (ps.get(i).id == d.id) idx = i;
+            return Rotation.windowAt(anchorFor(db, s, d, null), permLeave(db), permDuty(db), n, idx, day, offset);
         }
         if (s.grpId > 0) {
             Db.Grp g = db.group(s.grpId);
             if (g == null) return null;
             List<Db.Grp> gs = db.groups(d.id);
-            int idx = 0, n = gs.size();
-            for (int i = 0; i < n; i++) if (gs.get(i).id == g.id) idx = i;
-            return Rotation.windowAt(anchorOf(db, d, g), d.leaveDays, d.dutyDays, Math.max(1, n), idx, day, offset);
+            int idx = 0, n = Math.max(1, gs.size());
+            for (int i = 0; i < gs.size(); i++) if (gs.get(i).id == g.id) idx = i;
+            return Rotation.windowAt(anchorFor(db, s, d, g), d.leaveDays, d.dutyDays, n, idx, day, offset);
         }
-        return win(db, s, day);
+        if (DateU.valid(s.leaveStart)) {
+            return Rotation.windowAt(DateU.parse(s.leaveStart), Math.max(1, d.leaveDays), d.dutyDays, 1, 0, day, offset);
+        }
+        return null;
     }
 
     /** آخر يوم إجازة بعد أيام المنحة. */
     static long effEnd(Db.Soldier s, Window w) { return w.end() + Math.max(0, s.extra); }
 
-    /** تاريخ العودة الفعلي المتوقع بعد أيام المنحة. */
+    /** تاريخ العودة المتوقع بعد أيام المنحة. */
     static long effRet(Db.Soldier s, Window w) { return w.ret() + Math.max(0, s.extra); }
 
     static boolean onLeave(Db db, Db.Soldier s, long day) {

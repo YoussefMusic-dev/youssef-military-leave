@@ -132,11 +132,13 @@ class ScrCalendar implements Screen {
         LinearLayout legend = Ui.row(a);
         legend.setGravity(Gravity.CENTER);
         legend.addView(dot(Ui.RED));
-        legend.addView(Ui.tv(a, " خروج  ", 10, Ui.MUTED, false));
+        legend.addView(Ui.tv(a, " خروج ", 9, Ui.MUTED, false));
         legend.addView(dot(Ui.GREEN));
-        legend.addView(Ui.tv(a, " عودة  ", 10, Ui.MUTED, false));
+        legend.addView(Ui.tv(a, " عودة ", 9, Ui.MUTED, false));
+        legend.addView(dot(Ui.PURPLE));
+        legend.addView(Ui.tv(a, " أذونات ", 9, Ui.MUTED, false));
         legend.addView(dot(Ui.BLUE));
-        legend.addView(Ui.tv(a, " دوران مجموعات", 10, Ui.MUTED, false));
+        legend.addView(Ui.tv(a, " خوارج", 9, Ui.MUTED, false));
         Ui.pad(legend, 0, 6, 0, 4);
         root.addView(legend);
 
@@ -198,17 +200,19 @@ class ScrCalendar implements Screen {
             c.addView(t);
             LinearLayout dots = Ui.row(a);
             dots.setGravity(Gravity.CENTER);
-            boolean dep = false, ret = false, rot = false;
+            boolean dep = false, ret = false, rotP = false, rotE = false;
             if (list != null) {
                 for (Events.Ev e : list) {
                     if (e.type == Events.DEP) dep = true;
                     else if (e.type == Events.RET) ret = true;
-                    else rot = true;
+                    else if (e.type == Events.ROT_PERM) rotP = true;
+                    else rotE = true;
                 }
             }
             if (dep) dots.addView(dot(Ui.RED));
             if (ret) dots.addView(dot(Ui.GREEN));
-            if (rot) dots.addView(dot(Ui.BLUE));
+            if (rotP) dots.addView(dot(Ui.PURPLE));
+            if (rotE) dots.addView(dot(Ui.BLUE));
             c.addView(dots);
             final long d = day;
             final List<Events.Ev> fl = list;
