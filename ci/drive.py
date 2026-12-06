@@ -249,10 +249,10 @@ for i in range(1, 46):
     expect("+ إضافة فرد", "bulk saved " + nm)
     crash_check("bulk " + nm)
 check("10b bulk: 45 extra soldiers added (total 46)", "46", exact=True)
-before = set(re.findall(r"(\S+\.pdf)", adb("shell", "ls", "/sdcard/Download")))
+before = set(l.strip() for l in adb("shell", "ls", "-1", "/sdcard/Download").splitlines() if l.strip().endswith(".pdf"))
 more("التقارير"); check("10c reports with 46 soldiers", "تقارير")
 pdf_export("قائمة الأفراد", "10d PDF export: personnel list with 46 soldiers")
-after = set(re.findall(r"(\S+\.pdf)", adb("shell", "ls", "/sdcard/Download")))
+after = set(l.strip() for l in adb("shell", "ls", "-1", "/sdcard/Download").splitlines() if l.strip().endswith(".pdf"))
 new_files = sorted(after - before)
 if not new_files:
     fail("[10e] the long personnel PDF was not produced")
