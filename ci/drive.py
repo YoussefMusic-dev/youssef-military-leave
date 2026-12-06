@@ -238,6 +238,29 @@ tab("الرئيسية"); check("9 الرئيسية with data")
 tab("التقويم"); check("9b التقويم with data")
 tab("الأذونات"); check("9c الأذونات with data", "دورة الأذونات")
 
+# 10. Bulk data: enough soldiers to push the personnel PDF onto a second page
+tab("الأذونات"); tap("قائمة الأفراد", step="bulk: open permission group"); check("10 bulk: permission group", "إضافة فرد")
+for i in range(1, 46):
+    nm = "Soldier%02d" % i
+    tap("+ إضافة فرد", step="bulk: open form " + nm); expect("فرد جديد", "bulk form " + nm)
+    ed = sorted([n for n in dump() if n["cls"] == "android.widget.EditText"], key=lambda n: n["y"])
+    tap_xy(ed[0]); adb("shell", "input", "text", nm); time.sleep(0.5); adb("shell", "input", "keyevent", "4"); time.sleep(0.5)
+    tap("حفظ", which="last", step="bulk: save " + nm)
+    expect(nm, "bulk saved " + nm)
+    crash_check("bulk " + nm)
+check("10b bulk: 45 extra soldiers added", "Soldier45")
+before = set(re.findall(r"(\S+\.pdf)", adb("shell", "ls", "/sdcard/Download")))
+more("التقارير"); check("10c reports with 46 soldiers", "تقارير")
+pdf_export("قائمة الأفراد", "10d PDF export: personnel list with 46 soldiers")
+after = set(re.findall(r"(\S+\.pdf)", adb("shell", "ls", "/sdcard/Download")))
+new_files = sorted(after - before)
+if not new_files:
+    fail("[10e] the long personnel PDF was not produced")
+os.makedirs(f"{OUT}/pdf-long", exist_ok=True)
+for p in new_files:
+    adb("pull", "/sdcard/Download/" + p, f"{OUT}/pdf-long/{p}")
+    visited.append(f"10e long PDF produced and pulled: {p} ({os.path.getsize(f'{OUT}/pdf-long/{p}')} bytes)")
+
 report = "RESULT=PASS: drove the app through %d checked steps, no crash, no ANR, no error screen, MainActivity resumed after every step\n" % len(visited)
 report += "\n".join(visited) + "\n"
 open(f"{OUT}/result.txt", "w").write(report)
