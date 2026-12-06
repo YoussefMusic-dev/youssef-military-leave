@@ -17,10 +17,7 @@ echo "process alive, pid $PID"
 FG=$(adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | head -3 | tr -d '\r')
 echo "$FG"
 echo "$FG" | grep -q "$ACT" || fail "$ACT is not the resumed activity"
-adb logcat -d > "$OUT/logcat.txt" 2>&1
-if grep -q 'FATAL EXCEPTION' "$OUT/logcat.txt"; then
-  grep -A25 'FATAL EXCEPTION' "$OUT/logcat.txt" | head -60
-  fail "FATAL EXCEPTION in logcat"
-fi
-adb exec-out screencap -p > "$OUT/screen.png" 2>/dev/null
-echo "RESULT=PASS: $ACT resumed in foreground, pid $PID, no FATAL EXCEPTION" | tee "$OUT/result.txt"
+echo "launch check passed, now driving every screen"
+adb logcat -c
+python3 ci/drive.py || { echo "SMOKE FAIL: full app drive failed"; cat "$OUT/result.txt"; exit 1; }
+cat "$OUT/result.txt"

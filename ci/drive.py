@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Drive the whole app on an emulator with adb + uiautomator. Any crash, ANR, lost process,
+lost foreground, missing expected screen text or the app's own error screen fails the run."""
+import re, subprocess, sys, time, os
+import xml.etree.ElementTree as ET
+
+PKG = "com.youssef.leave"
+ACT = PKG + "/.MainActivity"
+OUT = "smoke-out"
+os.makedirs(OUT, exist_ok=True)
+visited = []
+shots = 0
+
+def adb(*a, check=False, raw=False):
+    r = subprocess.run(["adb"] + list(a), capture_output=True, timeout=120)
+    return r.stdout if raw else r.stdout.decode("utf-8", "replace")
+
+def shot(tag):
+    global shots
+    shots += 1
+    data = adb("exec-out", "screencap", "-p", raw=True)
+    open(f"{OUT}/{shots:02d}-{tag}.png", "wb").write(data)
+
+def fail(msg):
+    print("DRIVE FAIL:", msg)
+    open(f"{OUT}/logcat.txt", "w").write(adb("logcat", "-d"))
+    shot("FAIL")
+    open(f"{OUT}/result.txt", "w").write("RESULT=FAIL: " + msg + "\nVisited so far:\n" + "\n".join(visited) + "\n")
+    sys.exit(1)
+
+def dump():
+    for _ in range(4):
+        adb("shell", "uiautomator", "dump", "/sdcard/u.xml")
+        x = adb("shell", "cat", "/sdcard/u.xml")
+        i = x.find("<?xml")
+        if i >= 0:
+            try:
+                root = ET.fromstring(x[i:])
+                nodes = []
+                for n in root.iter("node"):
+                    if n.get("package") != PKG:
+                        continue
+                    m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", n.get("bounds", ""))
+                    if not m:
+                        continue
+                    l, t, r, b = map(int, m.groups())
+                    nodes.append({"text": n.get("text", ""), "cls": n.get("class", ""), "x": (l + r) // 2, "y": (t + b) // 2, "top": t})
+                if nodes:
+                    return nodes
+            except ET.ParseError:
+                pass
+        time.sleep(1.5)
+    fail("uiautomator could not read the screen")
+
+def crash_check(step):
+    pid = adb("shell", "pidof", PKG).strip()
+    if not pid:
+        fail(f"[{step}] process is not alive")
+    log = adb("logcat", "-d")
+    lines = log.splitlines()
+    for i, l in enumerate(lines):
+        if "FATAL EXCEPTION" in l and any(PKG in z for z in lines[i:i + 8]):
+            fail(f"[{step}] FATAL EXCEPTION for {PKG}:\n" + "\n".join(lines[i:i + 25]))
+        if "AndroidRuntime" in l and PKG in l and " E " in l:
+            fail(f"[{step}] AndroidRuntime error for {PKG}: {l}")
+        if "ANR in " + PKG in l:
+            fail(f"[{step}] ANR in {PKG}")
+    fg = adb("shell", "dumpsys", "activity", "activities")
+    res = [z for z in fg.splitlines() if "topResumedActivity" in z or "mResumedActivity" in z]
+    if not any(ACT in z for z in res):
+        fail(f"[{step}] MainActivity is not the resumed activity: {res[:2]}")
+    return pid
+
+def texts(nodes):
+    return [n["text"] for n in nodes if n["text"]]
+
+def wait_for(text, exact=True, timeout=12):
+    end = time.time() + timeout
+    while time.time() < end:
+        nodes = dump()
+        hits = [n for n in nodes if n["text"] and ((n["text"] == text) if exact else (text in n["text"]))]
+        if hits:
+            return nodes, hits
+        time.sleep(1)
+    return dump(), []
+
+def tap_xy(n):
+    adb("shell", "input", "tap", str(n["x"]), str(n["y"]))
+    time.sleep(1.5)
+
+def tap(text, exact=True, which="first", step=None, timeout=12):
+    nodes, hits = wait_for(text, exact, timeout)
+    if not hits:
+        fail(f"[{step or text}] could not find '{text}' on screen. Screen had: {texts(nodes)[:25]}")
+    hits.sort(key=lambda n: n["y"])
+    tap_xy(hits[-1] if which == "last" else hits[0])
+
+def expect(text, step, exact=False, timeout=12):
+    nodes, hits = wait_for(text, exact, timeout)
+    if not hits:
+        fail(f"[{step}] expected '{text}' on screen. Screen had: {texts(nodes)[:25]}")
+    return nodes
+
+def check(step, expect_text=None, exact=False):
+    nodes = expect(expect_text, step, exact) if expect_text else dump()
+    if any("تعذر عرض الشاشة" in t for t in texts(nodes)):
+        fail(f"[{step}] the app showed its own screen error: {[t for t in texts(nodes) if 'تعذر' in t]}")
+    pid = crash_check(step)
+    top = [t for t in texts(nodes) if t][:4]
+    visited.append(f"{step}  | on screen: {' / '.join(top)}  | pid {pid}")
+    print("OK ", visited[-1])
+    shot(re.sub(r"[^A-Za-z0-9]+", "_", step)[:30] or "step")
+
+def tab(name):
+    tap(name, which="last", step="tab " + name)
+
+def dismiss():
+    nodes = dump()
+    if any(n["text"] == "إلغاء" for n in nodes):
+        tap("إلغاء", step="dismiss")
+
+def more(item):
+    tab("المزيد")
+    tap(item, which="last", step="more " + item)
+
+adb("logcat", "-c")
+check("launch", "الرئيسية")
+
+# 1. الرئيسية
+tab("الرئيسية"); check("1 الرئيسية (dashboard)")
+
+# 2. الأذونات: open a permission group, add a soldier (writes to the database)
+tab("الأذونات"); check("2 الأذونات", "دورة الأذونات")
+tap("قائمة الأفراد", step="open permission group"); check("2b permission group detail (DB read)", "إضافة فرد")
+tap("+ إضافة فرد", step="open new soldier form"); check("2c new soldier form", "فرد جديد")
+nodes = dump()
+edits = sorted([n for n in nodes if n["cls"] == "android.widget.EditText"], key=lambda n: n["y"])
+if not edits:
+    fail("[2c] soldier form has no text field")
+tap_xy(edits[0]); adb("shell", "input", "text", "TestSoldier"); time.sleep(1)
+tap("حفظ", which="last", step="save soldier"); check("2d soldier saved (DB write)", "TestSoldier")
+tap("TestSoldier", exact=False, step="open soldier record"); check("2e soldier record opened", "تعديل الفرد")
+dismiss(); check("2f soldier record closed")
+
+# 3. الخوارج: open an external department
+tab("الخوارج"); check("3 الخوارج")
+tap("الأفراد والمجموعات", step="open external department"); check("3b external department detail (DB read)", "إضافة فرد")
+
+# 4. التقويم
+tab("التقويم"); check("4 التقويم", "عرض")
+for b in ["عرض سنوي", "عرض الشهر", "›", "‹", "الشهر الحالي"]:
+    tap(b, step="calendar " + b); check("4 calendar: " + b)
+
+# 5. المزيد: the four remaining sections
+more("تصاريح الإجازات"); check("5 تصاريح الإجازات", "الفترة")
+for b in ["هذا الأسبوع", "اليوم"]:
+    tap(b, step="permits " + b); check("5 permits: " + b)
+more("إدارة الأفراد"); check("6 إدارة الأفراد", "الأفراد")
+tap("TestSoldier", exact=False, step="personnel soldier"); check("6b soldier record from personnel list", "تعديل الفرد")
+dismiss(); check("6c closed")
+more("التقارير"); check("7 التقارير", "تقارير")
+more("النسخ الاحتياطي والإعدادات"); check("8 النسخ الاحتياطي والإعدادات", "النسخ الاحتياطي")
+tap("تغيير وقت الخروج الافتراضي", step="settings time picker"); check("8b default depart-time picker opened")
+dismiss(); check("8c picker closed")
+
+# 6. Revisit the data screens now that a soldier exists
+tab("الرئيسية"); check("9 الرئيسية with data")
+tab("التقويم"); check("9b التقويم with data")
+tab("الأذونات"); check("9c الأذونات with data", "دورة الأذونات")
+
+report = "RESULT=PASS: drove the app through %d checked steps, no crash, no ANR, no error screen, MainActivity resumed after every step\n" % len(visited)
+report += "\n".join(visited) + "\n"
+open(f"{OUT}/result.txt", "w").write(report)
+open(f"{OUT}/logcat.txt", "w").write(adb("logcat", "-d"))
+print(report)
