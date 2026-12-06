@@ -137,7 +137,7 @@ nodes = dump()
 edits = sorted([n for n in nodes if n["cls"] == "android.widget.EditText"], key=lambda n: n["y"])
 if not edits:
     fail("[2c] soldier form has no text field")
-tap_xy(edits[0]); adb("shell", "input", "text", "TestSoldier"); time.sleep(1)
+tap_xy(edits[0]); adb("shell", "input", "text", "TestSoldier"); time.sleep(1); adb("shell", "input", "keyevent", "4"); time.sleep(1)
 tap("حفظ", which="last", step="save soldier"); check("2d soldier saved (DB write)", "TestSoldier")
 tap("TestSoldier", exact=False, step="open soldier record"); check("2e soldier record opened", "تعديل الفرد")
 dismiss(); check("2f soldier record closed")
