@@ -158,7 +158,11 @@ for b in ["هذا الأسبوع", "اليوم"]:
 more("إدارة الأفراد"); check("6 إدارة الأفراد", "الأفراد")
 cur = "الأقدمية"
 for opt in ["الاسم", "القسم", "الحالة", "الأقدمية"]:
-    tap(cur, which="first", step="open sort list from " + cur)
+    nodes, lab = wait_for("الترتيب")
+    if not lab:
+        fail("[sort label] could not find 'الترتيب' on screen")
+    below = sorted([n for n in nodes if n["text"] and n["y"] > lab[0]["y"]], key=lambda n: n["y"])
+    tap_xy(below[0])
     tap(opt, which="last", step="sort by " + opt); check("6a personnel sorted by " + opt, "TestSoldier")
     cur = opt
 tap("TestSoldier", exact=False, step="personnel soldier"); check("6b soldier record from personnel list", "تعديل الفرد")
