@@ -1,0 +1,49 @@
+plugins {
+    id 'com.android.application' version '8.5.2'
+}
+
+android {
+    namespace 'com.youssef.leave'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.youssef.leave'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0.0'
+    }
+
+    sourceSets {
+        main {
+            manifest.srcFile '../AndroidManifest.xml'
+            java.srcDirs = ['../src']
+            res.srcDirs = ['../res']
+        }
+    }
+
+    if (System.getenv('LEAVE_KEYSTORE_PATH')) {
+        signingConfigs {
+            release {
+                storeFile file(System.getenv('LEAVE_KEYSTORE_PATH'))
+                storePassword System.getenv('LEAVE_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('LEAVE_KEY_ALIAS')
+                keyPassword System.getenv('LEAVE_KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv('LEAVE_KEYSTORE_PATH')) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
