@@ -7,6 +7,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -17,6 +18,7 @@ public class MainActivity extends Activity {
     private LinearLayout nav;
     private Screen cur;
     private String currentTab = "الرئيسية";
+    static final String APP_NAME = "Leave permits for soldiers";
     private static final String[] TABS = {"الرئيسية", "الأذونات", "الخوارج", "التقويم", "المزيد"};
     private static final String[] ICONS = {"⌂", "⚑", "⇄", "▤", "☰"};
 
@@ -33,10 +35,28 @@ public class MainActivity extends Activity {
         header.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         header.setBackgroundColor(Ui.PRIMARY);
         Ui.pad(header, 16, 12, 16, 12);
-        headerTitle = Ui.tv(this, "إدارة الأذونات والخوارج", 19, 0xFFFFFFFF, true);
-        headerSub = Ui.tv(this, "", 12, Ui.ACCENT, false);
-        header.addView(headerTitle);
-        header.addView(headerSub);
+        LinearLayout hrow = new LinearLayout(this);
+        hrow.setOrientation(LinearLayout.HORIZONTAL);
+        hrow.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        hrow.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.emblem);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int logoSize = Ui.dp(this, 46);
+        hrow.addView(logo, new LinearLayout.LayoutParams(logoSize, logoSize));
+        LinearLayout hcol = new LinearLayout(this);
+        hcol.setOrientation(LinearLayout.VERTICAL);
+        hcol.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        headerTitle = Ui.tv(this, APP_NAME, 15, 0xFFFFFFFF, true);
+        headerTitle.setSingleLine(true);
+        headerTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        headerSub = Ui.tv(this, "", 11, Ui.ACCENT, false);
+        hcol.addView(headerTitle);
+        hcol.addView(headerSub);
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        hlp.setMargins(0, 0, Ui.dp(this, 10), 0);
+        hrow.addView(hcol, hlp);
+        header.addView(hrow);
         root.addView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         content = new FrameLayout(this);
@@ -126,8 +146,8 @@ public class MainActivity extends Activity {
             v = err;
         }
         content.addView(v, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        headerTitle.setText(s.title());
-        headerSub.setText(DateU.fmtFull(DateU.today()));
+        headerTitle.setText(APP_NAME);
+        headerSub.setText(s.title() + " • " + DateU.fmtFull(DateU.today()));
     }
 
     /** إعادة بناء الشاشة الحالية بعد أي تعديل. */

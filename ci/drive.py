@@ -123,6 +123,32 @@ def more(item):
     tab("المزيد")
     tap(item, which="last", step="more " + item)
 
+
+import re as _re
+_m = _re.search(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
+_w, _h = (int(_m.group(1)), int(_m.group(2))) if _m else (1080, 2400)
+
+def scroll_to(text, tries=8):
+    for _i in range(tries):
+        if any(n["text"] == text for n in dump()):
+            return
+        adb("shell", "input", "swipe", str(_w // 2), str(int(_h * 0.75)), str(_w // 2), str(int(_h * 0.30)), "400"); time.sleep(1)
+
+def pdf_export(label, step):
+    scroll_to(label)
+    tap(label, step=step)
+    nodes, hits = wait_for("Save", True, 20)
+    if not hits:
+        fail(f"[{step}] the system save dialog did not appear. Screen had: {texts(nodes)[:25]}")
+    shot("savedialog")
+    tap_xy(hits[-1])
+    time.sleep(3)
+    crash_check(step)
+    nodes, hits = wait_for("تصدير PDF", True, 15)
+    if not hits:
+        scroll_to("تصدير PDF")
+    check(step + " (back on reports, process alive)")
+
 adb("logcat", "-c")
 check("launch", "الرئيسية")
 
@@ -168,14 +194,23 @@ for opt in ["الاسم", "القسم", "الحالة", "الأقدمية"]:
 tap("TestSoldier", exact=False, step="personnel soldier"); check("6b soldier record from personnel list", "تعديل الفرد")
 dismiss(); check("6c closed")
 more("التقارير"); check("7 التقارير", "تقارير")
+pdf_export("قائمة الأفراد", "7a PDF export: personnel list")
+pdf_export("كشوف التصاريح (اليوم)", "7b PDF export: permits today")
+pdf_export("تقرير اليوم الكامل", "7c PDF export: full daily report")
+listing = adb("shell", "ls", "-l", "/sdcard/Download")
+open(f"{OUT}/download-listing.txt", "w").write(listing)
+pdfs = re.findall(r"(Leave-permits-for-soldiers_\S+\.pdf)", listing)
+if len(pdfs) < 3:
+    fail("[pdf files] expected 3 exported PDFs in /sdcard/Download, found: " + repr(pdfs) + " listing: " + listing)
+os.makedirs(f"{OUT}/pdf", exist_ok=True)
+for p in pdfs:
+    adb("pull", "/sdcard/Download/" + p, f"{OUT}/pdf/{p}")
+    head = open(f"{OUT}/pdf/{p}", "rb").read(5)
+    if head != b"%PDF-" or os.path.getsize(f"{OUT}/pdf/{p}") < 1000:
+        fail("[pdf files] " + p + " is not a valid PDF")
+    visited.append(f"7d PDF file produced and pulled: {p} ({os.path.getsize(f'{OUT}/pdf/{p}')} bytes)")
 more("النسخ الاحتياطي والإعدادات"); check("8 النسخ الاحتياطي والإعدادات", "النسخ الاحتياطي")
-import re as _re
-_m = _re.search(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
-_w, _h = (int(_m.group(1)), int(_m.group(2))) if _m else (1080, 2400)
-for _i in range(8):
-    if any(n["text"] == "تغيير وقت الخروج الافتراضي" for n in dump()):
-        break
-    adb("shell", "input", "swipe", str(_w // 2), str(int(_h * 0.75)), str(_w // 2), str(int(_h * 0.30)), "400"); time.sleep(1)
+scroll_to("تغيير وقت الخروج الافتراضي")
 tap("تغيير وقت الخروج الافتراضي", step="settings time picker"); check("8b default depart-time picker opened")
 dismiss(); check("8c picker closed")
 

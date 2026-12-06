@@ -87,7 +87,7 @@ class ScrReports implements Screen {
             }
             byte[] data = Xlsx.build("الأقسام", rows, new int[]{22, 12, 14, 14, 12, 12, 12, 18});
             Export.save(a, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    "الأقسام-" + DateU.iso(today) + ".xlsx", data);
+                    "Leave-permits-for-soldiers_departments_" + DateU.iso(today) + ".xlsx", data);
         } catch (Exception e) {
             Ui.toast(a, "تعذر إنشاء الملف: " + e.getMessage());
         }
@@ -111,7 +111,7 @@ class ScrReports implements Screen {
             }
             byte[] data = Xlsx.build("جدول الإجازات", rows, new int[]{24, 14, 18, 14, 12, 14, 14, 14, 10, 12, 26});
             Export.save(a, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    "جدول-الإجازات-" + DateU.iso(today) + ".xlsx", data);
+                    "Leave-permits-for-soldiers_leave-schedule_" + DateU.iso(today) + ".xlsx", data);
         } catch (Exception e) {
             Ui.toast(a, "تعذر إنشاء الملف: " + e.getMessage());
         }
@@ -130,9 +130,9 @@ class ScrReports implements Screen {
                         w == null ? "-" : DateU.fmtShort(Sched.effRet(s, w)),
                         DateU.timeAr(Sched.departMinutes(db, s))});
             }
-            byte[] pdf = PdfR.build("قائمة الأفراد", db.soldiers().size() + " فرداً — " + DateU.fmt(today),
+            byte[] pdf = PdfR.build(a, "قائمة الأفراد", db.soldiers().size() + " فرداً — " + DateU.fmt(today),
                     headers, data, new float[]{2.4f, 1.4f, 2f, 1.4f, 1.2f, 1.3f, 1.2f}, false);
-            Export.save(a, "application/pdf", "قائمة-الأفراد-" + DateU.iso(today) + ".pdf", pdf);
+            Export.save(a, "application/pdf", "Leave-permits-for-soldiers_personnel_" + DateU.iso(today) + ".pdf", pdf);
         } catch (Exception e) {
             Ui.toast(a, "تعذر إنشاء الملف: " + e.getMessage());
         }
@@ -140,7 +140,7 @@ class ScrReports implements Screen {
 
     private void permitsPdf() {
         try {
-            String[] headers = {"الاسم", "القسم", "المحافظة", "تاريخ الخروج", "وقت الخروج", "تاريخ العودة", "المنحة", "ملاحظات"};
+            String[] headers = {"الاسم", "القسم", "المحافظة", "تاريخ الخروج", "وقت الخروج", "تاريخ العودة", "منحة", "ملاحظات"};
             List<String[]> data = new ArrayList<>();
             long today = DateU.today();
             for (Db.Soldier s : db.soldiers()) {
@@ -153,9 +153,9 @@ class ScrReports implements Screen {
                         DateU.timeAr(Sched.departMinutes(db, s)), DateU.fmtShort(Sched.effRet(s, w)),
                         s.extra > 0 ? String.valueOf(s.extra) : "-", s.notes});
             }
-            byte[] pdf = PdfR.build("كشف تصاريح اليوم", DateU.fmtFull(today) + " — " + data.size() + " فرداً",
-                    headers, data, new float[]{2.2f, 1.8f, 1.3f, 1.3f, 1.2f, 1.3f, 0.7f, 2f}, false);
-            Export.save(a, "application/pdf", "تصاريح-" + DateU.iso(today) + ".pdf", pdf);
+            byte[] pdf = PdfR.build(a, "كشف تصاريح اليوم", DateU.fmtFull(today) + " — " + data.size() + " فرداً",
+                    headers, data, new float[]{2.1f, 1.7f, 1.2f, 1.45f, 1.15f, 1.45f, 0.65f, 1.9f}, false);
+            Export.save(a, "application/pdf", "Leave-permits-for-soldiers_permits-today_" + DateU.iso(today) + ".pdf", pdf);
         } catch (Exception e) {
             Ui.toast(a, "تعذر إنشاء الملف: " + e.getMessage());
         }
@@ -217,8 +217,8 @@ class ScrReports implements Screen {
 
     private void dailyPdf() {
         try {
-            byte[] pdf = PdfR.simple("تقرير اليوم", "إدارة الأذونات والخوارج", dailyLines());
-            Export.save(a, "application/pdf", "تقرير-اليوم-" + DateU.iso(DateU.today()) + ".pdf", pdf);
+            byte[] pdf = PdfR.simple(a, "تقرير اليوم", "تقرير يومي — الأقسام والورديات والإجازات", dailyLines());
+            Export.save(a, "application/pdf", "Leave-permits-for-soldiers_daily-report_" + DateU.iso(DateU.today()) + ".pdf", pdf);
         } catch (Exception e) {
             Ui.toast(a, "تعذر إنشاء الملف: " + e.getMessage());
         }
@@ -226,7 +226,7 @@ class ScrReports implements Screen {
 
     private void printDaily() {
         try {
-            byte[] pdf = PdfR.simple("تقرير اليوم", "إدارة الأذونات والخوارج", dailyLines());
+            byte[] pdf = PdfR.simple(a, "تقرير اليوم", "تقرير يومي — الأقسام والورديات والإجازات", dailyLines());
             Export.print(a, "تقرير اليوم", pdf);
         } catch (Exception e) {
             Ui.toast(a, "تعذر الطباعة: " + e.getMessage());

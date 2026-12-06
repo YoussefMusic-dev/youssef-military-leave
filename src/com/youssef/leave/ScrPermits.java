@@ -195,7 +195,7 @@ class ScrPermits implements Screen {
                 Ui.toast(a, "لا يوجد بيانات للتصدير");
                 return;
             }
-            String[] headers = {"الاسم", "القسم", "المحافظة", "تاريخ الخروج", "وقت الخروج", "تاريخ العودة", "المنحة", "ملاحظات"};
+            String[] headers = {"الاسم", "القسم", "المحافظة", "تاريخ الخروج", "وقت الخروج", "تاريخ العودة", "منحة", "ملاحظات"};
             List<String[]> data = new ArrayList<>();
             for (Row r : rs) {
                 data.add(new String[]{r.s.name, r.d.name, r.s.gov, DateU.fmtShort(r.start),
@@ -203,10 +203,10 @@ class ScrPermits implements Screen {
                         r.s.extra > 0 ? String.valueOf(r.s.extra) : "-", r.s.notes});
             }
             String sub = "كشف تصاريح من " + DateU.fmt(from) + " إلى " + DateU.fmt(to) + " — " + rs.size() + " فرداً";
-            byte[] pdf = PdfR.build("كشف تصاريح الإجازات", sub, headers, data,
-                    new float[]{2.2f, 1.8f, 1.3f, 1.3f, 1.2f, 1.3f, 0.7f, 2f}, false);
+            byte[] pdf = PdfR.build(a, "كشف تصاريح الإجازات", sub, headers, data,
+                    new float[]{2.1f, 1.7f, 1.2f, 1.45f, 1.15f, 1.45f, 0.65f, 1.9f}, false);
             if (print) Export.print(a, "كشف التصاريح", pdf);
-            else Export.save(a, "application/pdf", "كشف-تصاريح-" + DateU.iso(from) + ".pdf", pdf);
+            else Export.save(a, "application/pdf", "Leave-permits-for-soldiers_permits_" + DateU.iso(from) + ".pdf", pdf);
         } catch (Exception e) {
             Ui.toast(a, "تعذر إنشاء الملف: " + e.getMessage());
         }

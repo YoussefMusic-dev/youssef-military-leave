@@ -127,7 +127,7 @@ class Export {
                 return;
             }
             byte[] data = readFile(f);
-            String name = "نسخة-احتياطية-" + DateU.iso(DateU.today()) + ".db";
+            String name = "Leave-permits-for-soldiers_backup_" + DateU.iso(DateU.today()) + ".db";
             save(a, "application/octet-stream", name, data);
         } catch (Exception e) {
             Ui.toast(a, "تعذر إنشاء النسخة: " + e.getMessage());

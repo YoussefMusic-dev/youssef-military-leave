@@ -157,7 +157,7 @@ class Notifier {
             Notification.Builder b;
             if (Build.VERSION.SDK_INT >= 26) b = new Notification.Builder(c, CH);
             else b = new Notification.Builder(c);
-            b.setSmallIcon(R.drawable.ic_launcher)
+            b.setSmallIcon(R.drawable.ic_stat)
                     .setContentTitle(title)
                     .setContentText(text)
                     .setStyle(new Notification.BigTextStyle().bigText(text))
