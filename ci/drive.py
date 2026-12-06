@@ -169,6 +169,13 @@ tap("TestSoldier", exact=False, step="personnel soldier"); check("6b soldier rec
 dismiss(); check("6c closed")
 more("التقارير"); check("7 التقارير", "تقارير")
 more("النسخ الاحتياطي والإعدادات"); check("8 النسخ الاحتياطي والإعدادات", "النسخ الاحتياطي")
+import re as _re
+_m = _re.search(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
+_w, _h = (int(_m.group(1)), int(_m.group(2))) if _m else (1080, 2400)
+for _i in range(8):
+    if any(n["text"] == "تغيير وقت الخروج الافتراضي" for n in dump()):
+        break
+    adb("shell", "input", "swipe", str(_w // 2), str(int(_h * 0.75)), str(_w // 2), str(int(_h * 0.30)), "400"); time.sleep(1)
 tap("تغيير وقت الخروج الافتراضي", step="settings time picker"); check("8b default depart-time picker opened")
 dismiss(); check("8c picker closed")
 
